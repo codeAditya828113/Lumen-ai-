@@ -15,6 +15,7 @@
 <br />
 
 <!-- Dynamic Repository Badges (automatically reflect live status on GitHub) -->
+[![Live Demo](https://img.shields.io/badge/Live_Demo-lumen--ai--1dbk.onrender.com-93c5fd?style=flat-square&labelColor=0a0a0c)](https://lumen-ai-1dbk.onrender.com/)
 [![GitHub stars](https://img.shields.io/github/stars/codeAditya828113/Lumen-A.I?style=flat-square&color=22d3ee&labelColor=0a1628)](https://github.com/codeAditya828113/Lumen-A.I/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/codeAditya828113/Lumen-A.I?style=flat-square&color=3b82f6&labelColor=0a1628)](https://github.com/codeAditya828113/Lumen-A.I/network/members)
 [![GitHub issues](https://img.shields.io/github/issues/codeAditya828113/Lumen-A.I?style=flat-square&color=38bdf8&labelColor=0a1628)](https://github.com/codeAditya828113/Lumen-A.I/issues)
@@ -32,7 +33,7 @@
 
 <br />
 
-**[About](#-about-lumen-ai)** · **[Features](#-key-features)** · **[Architecture](#-system-architecture)** · **[Setup](#-installation--setup)** · **[Usage](#-usage-guide)** · **[Roadmap](#-roadmap)** · **[Contributing](#-contributing)**
+**[Live Demo](https://lumen-ai-1dbk.onrender.com/)** · **[About](#-about-lumen-ai)** · **[Features](#-key-features)** · **[Architecture](#-system-architecture)** · **[Setup](#-installation--setup)** · **[Usage](#-usage-guide)** · **[Roadmap](#-roadmap)** · **[Contributing](#-contributing)**
 
 </div>
 
@@ -84,9 +85,9 @@ Every feature listed below is implemented directly in this repository. For deepe
 
 ## Screenshots & Demo
 
-> **Live Demo & Screenshots Note:** No public production URL is guaranteed permanent yet, and verified screenshots are awaiting upload to avoid displaying fabricated or mismatched imagery.
+> **Live Demo:** **[https://lumen-ai-1dbk.onrender.com/](https://lumen-ai-1dbk.onrender.com/)** *(hosted on Render free tier—first visit after inactivity may take ~30–50 seconds to wake up).*
 >
-> You can explore the full **Portfolio Demo Mode** locally in under 2 minutes with zero API calls—see [Installation & Setup](#-installation--setup).
+> Verified screenshots are awaiting upload to avoid displaying fabricated or mismatched imagery. You can also explore the full **Portfolio Demo Mode** locally in under 2 minutes with zero API calls—see [Installation & Setup](#-installation--setup).
 
 | View | Preview Slot | Description |
 | :--- | :---: | :--- |
