@@ -17,7 +17,7 @@ import { PORTFOLIO_DEMO_REPORTS, findMatchingDemoReport, DemoReportItem } from '
 import { GlassCard } from './components/ui/GlassCard';
 import { ConceptModelViewer, PREDEFINED_MODELS } from './components/ui/ConceptModelViewer';
 import { exportToPDF, exportToDOCX, exportToLaTeX } from './lib/export';
-import { cn } from './lib/utils';
+import { cn, getSafeHttpUrl } from './lib/utils';
 import ReactMarkdown from 'react-markdown';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, PieChart, Pie, Cell, LineChart, Line, AreaChart, Area, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, ScatterChart, Scatter, ZAxis, CartesianGrid } from 'recharts';
 import { IntroScreen } from './components/ui/IntroScreen';
@@ -882,12 +882,14 @@ function ResearchDocumentViewer({ currentResearch, onAppendToMemo }: { currentRe
             <h2 className="text-sm font-display font-bold uppercase tracking-widest text-orange-400">Telemetry Sources</h2>
           </div>
           <div className="space-y-4 overflow-hidden">
-            {currentResearch.citations.map((cite, i) => (
+            {currentResearch.citations.map((cite, i) => {
+              const safeCiteUrl = getSafeHttpUrl(cite.url);
+              return (
               <a 
                 key={i} 
-                href={cite.url} 
-                target="_blank" 
-                rel="noopener noreferrer"
+                href={safeCiteUrl || undefined} 
+                target={safeCiteUrl ? "_blank" : undefined} 
+                rel={safeCiteUrl ? "noopener noreferrer" : undefined}
                 className="block p-4 rounded-xl bg-gradient-to-r from-black/60 to-black/40 hover:from-orange-500/10 hover:to-orange-500/5 transition-all border border-white/5 hover:border-orange-500/40 hover:shadow-[0_0_15px_rgba(249,115,22,0.15)] overflow-hidden group relative"
               >
                 <div className="flex gap-4 items-start">
@@ -914,7 +916,8 @@ function ResearchDocumentViewer({ currentResearch, onAppendToMemo }: { currentRe
                   <ExternalLink className="w-4 h-4" />
                 </div>
               </a>
-            ))}
+            );
+            })}
           </div>
         </GlassCard>
       </div>
@@ -1293,6 +1296,10 @@ export default function App() {
         setAuthErrorCode("Login was cancelled. Please try again.");
       } else if (error.code === 'auth/cancelled-popup-request') {
         setAuthErrorCode("A sign-in request is already in progress.");
+      } else if (error.code === 'auth/configuration-not-found' || error.code === 'auth/operation-not-allowed') {
+        setAuthErrorCode("Google Sign-In isn't enabled yet in Firebase Console (Authentication → Sign-in method → Google).");
+      } else if (error.code === 'auth/unauthorized-domain') {
+        setAuthErrorCode("This domain isn't authorized yet in Firebase Console (Authentication → Settings → Authorized domains).");
       } else {
         setAuthErrorCode("Authentication failed. Please check your connection.");
       }
@@ -1450,6 +1457,9 @@ export default function App() {
     const status = error?.status;
     if (status === 429 || msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('rate limit')) {
       return 'Live AI quota is temporarily reached or busy right now. You can explore a pre-cached sample report instantly or switch to your own Gemini API key.';
+    }
+    if (error?.code === 'INVALID_RECRUITER_TOKEN' || status === 401) {
+      return 'Your live session expired or sign-in could not be verified. Please re-enter the recruiter passcode, sign in, or switch to your own Gemini API key.';
     }
     if (error?.code === 'INVALID_BYOK_KEY' || msg.includes('api key') || msg.includes('authentication')) {
       return 'We could not authenticate with the Gemini API key provided. Please double-check your key in the Unlock modal or view a cached sample report below.';
@@ -1972,7 +1982,7 @@ export default function App() {
               <button 
                 className={cn("flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden border transition-all duration-500 hover:-translate-y-1 md:hover:-translate-y-0 md:hover:translate-x-1", theme === 'light' ? "bg-white border-slate-200 shadow-lg" : "bg-black/60 border-white/10 shadow-[0_5px_15px_rgba(0,0,0,0.5)]")}
               >
-                <img src={user.photoURL || `https://ui-avatars.com/api/?name=${user.displayName}`} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" alt="avatar" />
+                <img src={getSafeHttpUrl(user.photoURL) || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.displayName || 'Guest')}`} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" alt="avatar" />
               </button>
               
               <div className={cn("absolute md:left-full md:bottom-auto bottom-full md:ml-4 mb-4 md:mb-0 px-4 py-3 border rounded-xl opacity-0 translate-y-2 md:translate-y-0 md:-translate-x-4 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 transition-all pointer-events-none group-hover:pointer-events-auto flex flex-col gap-2 min-w-[180px] z-50 origin-bottom md:origin-left", theme === 'light' ? "bg-white shadow-2xl border-slate-200 text-slate-800" : "bg-black/90 backdrop-blur-md border border-white/10 text-white")}>
@@ -3067,10 +3077,15 @@ export default function App() {
                           )}
 
                           <p className="text-sm text-white/70 mb-5 leading-relaxed">{match.explanation}</p>
-                          <a href={match.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-xs font-medium text-white/50 hover:text-white transition-colors">
-                            <LinkIcon className="w-3 h-3" />
-                            View Original Source
-                          </a>
+                          {(() => {
+                            const safeMatchUrl = getSafeHttpUrl(match.url);
+                            return safeMatchUrl ? (
+                              <a href={safeMatchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-xs font-medium text-white/50 hover:text-white transition-colors">
+                                <LinkIcon className="w-3 h-3" />
+                                View Original Source
+                              </a>
+                            ) : null;
+                          })()}
                         </div>
                       )})}
                     </div>

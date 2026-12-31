@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation & Setup Guide
+    url: https://github.com/codeAditya828113/Lumen-A.I/blob/main/docs/INSTALLATION.md
+    about: Check setup instructions and troubleshooting before opening an issue.
+  - name: Security Vulnerability Reporting
+    url: https://github.com/codeAditya828113/Lumen-A.I/blob/main/SECURITY.md
+    about: Report security vulnerabilities privately instead of using public issues.

@@ -269,6 +269,8 @@ export class MemoryRateLimitStore implements RateLimitStore {
 export class FirestoreRateLimitStore implements RateLimitStore {
   private collectionName: string;
   private dbGetter: () => Firestore;
+  private fallbackMemory = new MemoryRateLimitStore();
+  private warnedCredentialFallback = false;
 
   constructor(collectionName = '_rate_limits', customDbGetter?: () => Firestore) {
     this.collectionName = collectionName;
@@ -319,7 +321,23 @@ export class FirestoreRateLimitStore implements RateLimitStore {
           resetSeconds: Math.ceil(windowMs / 1000),
         };
       });
-    } catch (error) {
+    } catch (error: any) {
+      const msg = String(error?.message || error || '');
+      const isCredentialError =
+        /default credentials|Unable to detect a Project Id|UNAUTHENTICATED|PERMISSION_DENIED|Could not refresh access token/i.test(msg) ||
+        error?.code === 7 ||
+        error?.code === 16;
+
+      if (isCredentialError) {
+        if (!this.warnedCredentialFallback) {
+          this.warnedCredentialFallback = true;
+          console.warn(
+            `[FirestoreRateLimitStore] Admin credentials unavailable for ${this.collectionName}; falling back to in-memory rate limiting.`
+          );
+        }
+        return this.fallbackMemory.check(identifier, maxRequests, windowMs);
+      }
+
       console.error(`[FirestoreRateLimitStore] Database transaction failed for ${identifier}:`, error);
       // Fail safely: return bounded rate limit response to protect downstream systems from unmetered flood
       return {
@@ -398,8 +416,15 @@ export function resolveDefaultRateLimitStore(collectionName = '_rate_limits'): R
 
   const isProd = process.env.NODE_ENV === 'production';
   const configuredStore = process.env.RATE_LIMIT_STORE; // 'firestore' | 'memory'
+  const hasAdminCreds = Boolean(
+    process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim() ||
+    process.env.K_SERVICE?.trim() // Cloud Run managed service account
+  );
 
-  if ((configuredStore === 'firestore' || (isProd && configuredStore !== 'memory')) && isFirebaseConfigured()) {
+  if (
+    isFirebaseConfigured() &&
+    (configuredStore === 'firestore' || (isProd && configuredStore !== 'memory' && hasAdminCreds))
+  ) {
     return new FirestoreRateLimitStore(collectionName);
   }
   return new MemoryRateLimitStore();

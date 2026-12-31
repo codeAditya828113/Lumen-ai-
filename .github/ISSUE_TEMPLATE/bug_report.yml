@@ -1,0 +1,74 @@
+name: Bug Report
+description: Report a reproducible bug or unexpected behavior in Lumen AI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **Lumen AI**. Please avoid pasting API keys, tokens, or personal credentials in issue reports.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: Provide a concise summary of what went wrong.
+      placeholder: Describe the issue clearly...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      description: List the steps needed to trigger the bug.
+      placeholder: |
+        1. Start the app with `npm run dev`
+        2. Click '...'
+        3. Enter '...'
+        4. Observe error '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Portfolio Demo Mode
+        - Autonomous Research Agent
+        - Live Access Gate (Passcode / BYOK)
+        - Verification & Quality Gate
+        - Plagiarism Detection / Summarization
+        - Visualizations / 3D Concept Models
+        - PDF / DOCX / LaTeX Export
+        - Firebase Auth & Firestore History
+        - Build / CI / Documentation
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment Details
+      description: Node.js version, OS, and browser (if UI-related).
+      placeholder: Node 22, macOS 15, Chrome 131
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Logs or Screenshots
+      description: Paste relevant console/server errors (redact any keys or tokens).
+      render: shell
+    validations:
+      required: false

@@ -1,8 +1,8 @@
+import 'dotenv/config';
 import express from 'express';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import dotenv from 'dotenv';
 import { runResearchAgent } from './services/researchAgent';
 import {
   getAiClient,
@@ -27,7 +27,6 @@ import {
   HARD_LIMITS,
 } from './services/apiSecurity';
 
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -37,6 +36,21 @@ const isProd = process.env.NODE_ENV === 'production';
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
 export const app = express();
+
+app.disable('x-powered-by');
+
+// Baseline browser security headers (avoid X-Frame-Options so preview iframes continue to work)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
+// Block direct public downloads of workspace import archives
+app.use('/assets/aistudio', (_req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
 
 // Configure trusted reverse proxies:
 // In Cloud Run / GCP environments, the first proxy hop is trusted, correctly populating req.ip
@@ -82,8 +96,12 @@ function cleanupExpiredPortfolioMaps() {
   }
 }
 
-function getExpectedRecruiterPasscode(): string {
-  return (process.env.RECRUITER_PASSCODE || process.env.VITE_RECRUITER_PASSCODE || 'LUMEN-DEMO-2026').trim();
+function getExpectedRecruiterPasscode(): string | null {
+  const configured = process.env.RECRUITER_PASSCODE?.trim();
+  if (configured) return configured;
+  // Never accept the publicly documented dev fallback passcode in production
+  if (isProd) return null;
+  return 'LUMEN-DEMO-2026';
 }
 
 function timingSafeCompareStrings(a: string, b: string): boolean {
@@ -234,6 +252,13 @@ app.post('/api/portfolio/verify-passcode', (req, res) => {
   }
 
   const expected = getExpectedRecruiterPasscode();
+  if (!expected) {
+    res.status(503).json({
+      error: 'Recruiter passcode access is not configured on this server. Please explore the cached demos or use your own Gemini API key.',
+      code: 'PASSCODE_NOT_CONFIGURED',
+    });
+    return;
+  }
   if (!timingSafeCompareStrings(rawPasscode, expected)) {
     attempts.push(now);
     passcodeAttempts.set(clientIp, attempts);
@@ -262,29 +287,66 @@ app.post('/api/portfolio/verify-passcode', (req, res) => {
   });
 });
 
+function isGuestFallbackToken(req: express.Request): boolean {
+  const authHeader = req.headers?.authorization;
+  if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+    return false;
+  }
+  const token = authHeader.substring(7).trim();
+  return token.startsWith('guest_') || token.startsWith('guest-') || token === 'guest-session';
+}
+
+async function authorizeAndResolveAccess(
+  req: express.Request,
+  res: express.Response
+): Promise<{ clientId: string; access: Extract<LiveAccessDecision, { allowed: true }> } | null> {
+  // 1. Cryptographic Firebase ID Token Verification
+  const authResult = await requireFirebaseAuth(req);
+  if (authResult.authenticated && authResult.uid) {
+    // 2. Portfolio Live Access Gate (Recruiter Passcode or BYOK)
+    const access = resolveLiveAccess(req);
+    if (!access.allowed) {
+      res.status(access.status).json({
+        error: access.error,
+        code: access.code,
+        ...(typeof access.remainingRuns === 'number' ? { remainingRuns: access.remainingRuns } : {}),
+        ...(typeof access.maxRuns === 'number' ? { maxRuns: access.maxRuns } : {}),
+      });
+      return null;
+    }
+    return { clientId: `auth_user:${authResult.uid}`, access };
+  }
+
+  // Allow local Guest Scholar visitors ONLY when they have unlocked live access
+  // via a verified recruiter passcode token or their own BYOK Gemini API key.
+  // Forged, expired, or malformed JWTs are strictly rejected with 401 below.
+  if (isGuestFallbackToken(req)) {
+    const access = resolveLiveAccess(req);
+    if (access.allowed && (access.mode === 'recruiter' || access.mode === 'byok')) {
+      return { clientId: `guest_ip:${req.ip || 'unknown'}`, access };
+    }
+    res.status(access.allowed ? 401 : access.status).json({
+      error: access.allowed
+        ? authResult.error || 'Unauthorized: Valid Firebase ID token is required.'
+        : access.error,
+      ...(access.allowed ? {} : { code: access.code }),
+      ...(!access.allowed && typeof access.remainingRuns === 'number' ? { remainingRuns: access.remainingRuns } : {}),
+      ...(!access.allowed && typeof access.maxRuns === 'number' ? { maxRuns: access.maxRuns } : {}),
+    });
+    return null;
+  }
+
+  res.status(401).json({
+    error: authResult.error || 'Unauthorized: Valid Firebase ID token is required.',
+  });
+  return null;
+}
+
 // SSE Streaming Research Agent Endpoint
 app.post('/api/research/stream', async (req, res) => {
-  // 1. Mandatory Cryptographic Firebase ID Token Verification
-  const authResult = await requireFirebaseAuth(req);
-  if (!authResult.authenticated || !authResult.uid) {
-    res.status(401).json({
-      error: authResult.error || 'Unauthorized: Valid Firebase ID token is required.',
-    });
-    return;
-  }
-  const clientId = `auth_user:${authResult.uid}`;
-
-  // 2. Portfolio Live Access Gate (Recruiter Passcode or BYOK)
-  const access = resolveLiveAccess(req);
-  if (!access.allowed) {
-    res.status(access.status).json({
-      error: access.error,
-      code: access.code,
-      ...(typeof access.remainingRuns === 'number' ? { remainingRuns: access.remainingRuns } : {}),
-      ...(typeof access.maxRuns === 'number' ? { maxRuns: access.maxRuns } : {}),
-    });
-    return;
-  }
+  const authorized = await authorizeAndResolveAccess(req, res);
+  if (!authorized) return;
+  const { clientId, access } = authorized;
 
   // 3. Request Body & Full Settings Schema Validation
   const validation = validateResearchRequest(req.body);
@@ -412,26 +474,9 @@ app.post('/api/research/stream', async (req, res) => {
 
 // Media / URL Summarization Endpoint
 app.post('/api/summarize', async (req, res) => {
-  // 1. Mandatory Cryptographic Firebase ID Token Verification
-  const authResult = await requireFirebaseAuth(req);
-  if (!authResult.authenticated || !authResult.uid) {
-    res.status(401).json({
-      error: authResult.error || 'Unauthorized: Valid Firebase ID token is required.',
-    });
-    return;
-  }
-  const clientId = `auth_user:${authResult.uid}`;
-
-  // 2. Portfolio Live Access Gate
-  const access = resolveLiveAccess(req);
-  if (!access.allowed) {
-    res.status(access.status).json({
-      error: access.error,
-      code: access.code,
-      ...(typeof access.remainingRuns === 'number' ? { remainingRuns: access.remainingRuns } : {}),
-    });
-    return;
-  }
+  const authorized = await authorizeAndResolveAccess(req, res);
+  if (!authorized) return;
+  const { clientId, access } = authorized;
 
   // 3. Request Body Validation
   const validation = validateSummarizeRequest(req.body);
@@ -514,26 +559,9 @@ app.post('/api/summarize', async (req, res) => {
 
 // Plagiarism & AI Generation Check Endpoint
 app.post('/api/plagiarism', async (req, res) => {
-  // 1. Mandatory Cryptographic Firebase ID Token Verification
-  const authResult = await requireFirebaseAuth(req);
-  if (!authResult.authenticated || !authResult.uid) {
-    res.status(401).json({
-      error: authResult.error || 'Unauthorized: Valid Firebase ID token is required.',
-    });
-    return;
-  }
-  const clientId = `auth_user:${authResult.uid}`;
-
-  // 2. Portfolio Live Access Gate
-  const access = resolveLiveAccess(req);
-  if (!access.allowed) {
-    res.status(access.status).json({
-      error: access.error,
-      code: access.code,
-      ...(typeof access.remainingRuns === 'number' ? { remainingRuns: access.remainingRuns } : {}),
-    });
-    return;
-  }
+  const authorized = await authorizeAndResolveAccess(req, res);
+  if (!authorized) return;
+  const { clientId, access } = authorized;
 
   // 3. Request Body Validation
   const validation = validatePlagiarismRequest(req.body);

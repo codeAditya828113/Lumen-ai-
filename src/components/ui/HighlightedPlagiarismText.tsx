@@ -1,5 +1,5 @@
 import React from 'react';
-import { cn } from '../../lib/utils';
+import { cn, getSafeHttpUrl } from '../../lib/utils';
 import { ShieldAlert, AlertTriangle, AlertCircle } from 'lucide-react';
 
 interface Match {
@@ -97,17 +97,20 @@ export const HighlightedPlagiarismText = ({ text, matches }: HighlightedPlagiari
                  </div>
 
                  {/* Tooltip URL */}
-                 {p.match.url && (
-                   <a 
-                     href={p.match.url} 
-                     target="_blank" 
-                     rel="noreferrer"
-                     className="text-[10px] text-cyan-400 hover:text-cyan-300 hover:underline truncate transition-colors flex items-center gap-1.5"
-                     onClick={(e) => e.stopPropagation()}
-                   >
-                     {p.match.url}
-                   </a>
-                 )}
+                 {(() => {
+                   const safeUrl = getSafeHttpUrl(p.match.url);
+                   return safeUrl ? (
+                     <a 
+                       href={safeUrl} 
+                       target="_blank" 
+                       rel="noopener noreferrer"
+                       className="text-[10px] text-cyan-400 hover:text-cyan-300 hover:underline truncate transition-colors flex items-center gap-1.5"
+                       onClick={(e) => e.stopPropagation()}
+                     >
+                       {safeUrl}
+                     </a>
+                   ) : null;
+                 })()}
 
                  {/* Tooltip Snippet */}
                  <div className="text-white/60 text-[11px] italic bg-white/5 p-3 rounded-lg border border-white/5 relative">
